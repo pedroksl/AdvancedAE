@@ -18,17 +18,15 @@ public class AdvPatternProviderReturnInventory extends PatternProviderReturnInve
             var filter = logic.getConfigManager().getSetting(AAESettings.FILTERED_IMPORT);
             if (filter != YesNo.YES) return true;
 
+            // Both are hash sets: look the key up instead of scanning them (this runs on every insert and every
+            // simulated insert from pipes).
             Set<AEKey> tracked = logic.getTrackedCrafts();
-            if (!tracked.isEmpty()) {
-                for (AEKey craft : tracked) {
-                    if (what.equals(craft)) {
-                        return true;
-                    }
-                }
+            if (tracked.contains(what)) {
+                return true;
             }
 
             HashSet<AEKey> cached = logic.getOutputCache();
-            return cached.stream().anyMatch(what::equals);
+            return cached.contains(what);
         });
     }
 }

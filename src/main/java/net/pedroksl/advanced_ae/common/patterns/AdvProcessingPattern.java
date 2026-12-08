@@ -31,6 +31,9 @@ public class AdvProcessingPattern implements IPatternDetails, IAdvPatternDetails
     private final AdvProcessingPattern.Input[] inputs;
     private final List<GenericStack> condensedOutputs;
     private final LinkedHashMap<AEKey, Direction> dirMap = new LinkedHashMap<>();
+    // True only if at least one input has a direction. dirMap also holds inputs without one (value null), which
+    // made every advanced pattern take the slower directional push path.
+    private boolean hasDirectionalInputs = false;
 
     public AdvProcessingPattern(AEItemKey definition) {
         this.definition = definition;
@@ -61,6 +64,9 @@ public class AdvProcessingPattern implements IPatternDetails, IAdvPatternDetails
 
             if (input != null) {
                 this.dirMap.put(input.what(), direction.getDirection());
+                if (direction.getDirection() != null) {
+                    this.hasDirectionalInputs = true;
+                }
             }
         }
     }
@@ -145,7 +151,7 @@ public class AdvProcessingPattern implements IPatternDetails, IAdvPatternDetails
 
     @Override
     public boolean directionalInputsSet() {
-        return !dirMap.isEmpty();
+        return hasDirectionalInputs;
     }
 
     @Override
