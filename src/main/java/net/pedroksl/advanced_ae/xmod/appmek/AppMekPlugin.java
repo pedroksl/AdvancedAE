@@ -8,6 +8,7 @@ import net.pedroksl.advanced_ae.common.helpers.StorageReader;
 
 import appeng.api.AECapabilities;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.KeyCounter;
 import appeng.api.storage.MEStorage;
 
 import me.ramidzkh.mekae2.ae2.MekanismKeyType;
@@ -29,6 +30,31 @@ public class AppMekPlugin {
             this.meCache = BlockCapabilityCache.create(AECapabilities.ME_STORAGE, level, fromPos, fromSide);
         }
 
+        // Read at most once per bus tick; see StorageReaderImpl.
+        private KeyCounter meSnapshot;
+        private KeyCounter adjacentSnapshot;
+        private boolean adjacentMissing;
+
+        @Override
+        public void invalidate() {
+            this.meSnapshot = null;
+            this.adjacentSnapshot = null;
+            this.adjacentMissing = false;
+        }
+
+        @Override
+        public void onExported(AEKey what, long amount) {
+            if (amount <= 0 || what.getType() != MekanismKeyType.TYPE) {
+                return;
+            }
+            if (this.meSnapshot != null) {
+                this.meSnapshot.add(what, amount);
+            }
+            if (this.adjacentSnapshot != null) {
+                this.adjacentSnapshot.add(what, amount);
+            }
+        }
+
         @Override
         public long getCurrentStock(AEKey what) {
             if (what.getType() != MekanismKeyType.TYPE) {
@@ -36,20 +62,27 @@ public class AppMekPlugin {
             }
 
             // Try internal capability first
-            var meHandler = meCache.getCapability();
-            if (meHandler != null) {
-                var keys = meHandler.getAvailableStacks();
-                if (keys.get(what) > 0) {
-                    return keys.get(what);
+            if (this.meSnapshot == null) {
+                var meHandler = meCache.getCapability();
+                this.meSnapshot = meHandler != null ? meHandler.getAvailableStacks() : new KeyCounter();
+            }
+            var meAmount = this.meSnapshot.get(what);
+            if (meAmount > 0) {
+                return meAmount;
+            }
+
+            if (this.adjacentSnapshot == null && !this.adjacentMissing) {
+                var wrapper = strategy.createWrapper(false, () -> {});
+                if (wrapper == null) {
+                    this.adjacentMissing = true;
+                } else {
+                    this.adjacentSnapshot = wrapper.getAvailableStacks();
                 }
             }
-
-            var wrapper = strategy.createWrapper(false, () -> {});
-            if (wrapper == null) {
+            if (this.adjacentSnapshot == null) {
                 return 0;
             }
-
-            return Math.max(0, wrapper.getAvailableStacks().get(what));
+            return Math.max(0, this.adjacentSnapshot.get(what));
         }
     }
 }

@@ -113,21 +113,26 @@ public class AdvancedIOBusPart extends StockExportBusPart {
                 }
 
                 AEKey what = stack.what();
-                int amount = (int) stack.amount();
-                var stock = (int) getCurrentStock(what);
+                // long arithmetic: fluid amounts in mB overflow an int.
+                long amount = stack.amount();
+                long stock = getCurrentStock(what);
 
                 if (stock > amount) {
-                    var transferFactor = what.getAmountPerOperation();
-                    int maxAmount = operationsLeft * transferFactor;
+                    long transferFactor = what.getAmountPerOperation();
+                    long maxAmount = (long) operationsLeft * transferFactor;
                     maxAmount = Math.min(maxAmount, stock - amount);
-                    int op = maxAmount / transferFactor;
+                    int op = (int) (maxAmount / transferFactor);
 
                     var context = new FilteredImportStackTransferContext(
                             storageService, grid.getEnergyService(), this.source, op, makeFilter(what));
 
                     strategy.transfer(context);
                     operationsLeft -= op - context.getOperationsRemaining();
-                    importWork |= context.hasDoneWork();
+                    if (context.hasDoneWork()) {
+                        importWork = true;
+                        // Items left the target; the cached stock view is stale now.
+                        invalidateStockReaders();
+                    }
                 }
             }
         }

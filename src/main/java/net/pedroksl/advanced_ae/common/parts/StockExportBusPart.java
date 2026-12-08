@@ -121,6 +121,7 @@ public class StockExportBusPart extends ExportBusPart implements ISubMenuHost {
         var schedulingMode = this.getConfigManager().getSetting(Settings.SCHEDULING_MODE);
 
         StackTransferContext context = createTransferContext(storageService, grid.getEnergyService());
+        invalidateStockReaders();
 
         int x;
         for (x = 0; x < this.availableSlots() && context.hasOperationsLeft(); x++) {
@@ -149,6 +150,7 @@ public class StockExportBusPart extends ExportBusPart implements ISubMenuHost {
 
             var transferred = getExportStrategy().transfer(context, what, maxAmount);
             if (transferred > 0) {
+                onStockExported(what, transferred);
                 context.reduceOperationsRemaining(Math.max(1, transferred / transferFactor));
             }
 
@@ -185,6 +187,18 @@ public class StockExportBusPart extends ExportBusPart implements ISubMenuHost {
     private StackTransferContext createTransferContext(IStorageService storageService, IEnergyService energyService) {
         return new StackTransferContextImpl(
                 storageService, energyService, this.source, getOperationsPerTick(), DefaultPriorityList.INSTANCE);
+    }
+
+    protected void invalidateStockReaders() {
+        for (var reader : getSimStrategies()) {
+            reader.invalidate();
+        }
+    }
+
+    private void onStockExported(AEKey what, long amount) {
+        for (var reader : getSimStrategies()) {
+            reader.onExported(what, amount);
+        }
     }
 
     protected long getCurrentStock(AEKey what) {
