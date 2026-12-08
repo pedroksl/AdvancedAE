@@ -77,6 +77,13 @@ public class QuantumArmorMagnetMenu extends QuantumArmorFilterConfigMenu {
             return;
         }
 
+        // The value comes from the client: clamp it to the upgrade's configured range.
+        if (this.upgradeType == null) {
+            return;
+        }
+        var settings = this.upgradeType.getSettings();
+        value = Math.max(settings.minValue, Math.min(settings.maxValue, value));
+
         this.currentValue = value;
 
         var stack = getPlayer().getInventory().getItem(this.slotIndex);

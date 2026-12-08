@@ -66,6 +66,13 @@ public class QuantumArmorNumInputConfigMenu extends AEBaseMenu implements ISubMe
             return;
         }
 
+        // The value comes from the client: clamp it to the upgrade's configured range.
+        if (this.type == null) {
+            return;
+        }
+        var settings = this.type.getSettings();
+        value = Math.max(settings.minValue, Math.min(settings.maxValue, value));
+
         this.currentValue = value;
 
         var stack = getPlayer().getInventory().getItem(this.slotIndex);
