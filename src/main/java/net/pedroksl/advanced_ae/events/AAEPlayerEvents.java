@@ -34,6 +34,9 @@ public class AAEPlayerEvents {
     public static final String UP_KEY_DATA = "aae$upkey";
     public static final String DOWN_KEY_DATA = "aae$downkey";
 
+    private static final int NIGHT_VISION_DURATION = 300;
+    private static final int NIGHT_VISION_REFRESH_BELOW = 220;
+
     @SubscribeEvent
     public static void itemAttributes(ItemAttributeModifierEvent event) {
         ItemStack itemStack = event.getItemStack();
@@ -104,20 +107,32 @@ public class AAEPlayerEvents {
 
         ItemStack stack = player.getItemBySlot(EquipmentSlot.HEAD);
         if (!stack.isEmpty()) {
-            if (stack.getItem() instanceof QuantumHelmet helmet) {
-                if (helmet.isUpgradeEnabledAndPowered(stack, UpgradeType.NIGHT_VISION)) {
-                    if (nv == null || nv.getDuration() < 210) {
+            boolean nightVision = stack.getItem() instanceof QuantumHelmet helmet
+                    && helmet.isUpgradeEnabledAndPowered(stack, UpgradeType.NIGHT_VISION);
+            boolean activated = stack.getOrDefault(AAEComponents.NIGHT_VISION_ACTIVATED, false);
+            if (nightVision) {
+                // Refresh only when the effect runs low. The old code refreshed a 210-tick effect at 209, i.e.
+                // every tick: an effect packet and a component write per tick. Energy is charged for the ticks
+                // granted, so the cost per tick is unchanged. Staying above 200 ticks avoids the vanilla blink.
+                if (nv == null || nv.getDuration() < NIGHT_VISION_REFRESH_BELOW) {
+                    int remaining = nv == null ? 0 : nv.getDuration();
+                    if (!activated) {
                         stack.set(AAEComponents.NIGHT_VISION_ACTIVATED, true);
-                        player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 210, 0, false, false, false));
-                        helmet.consumeEnergy(player, stack, UpgradeType.NIGHT_VISION);
                     }
+                    player.addEffect(new MobEffectInstance(
+                            MobEffects.NIGHT_VISION, NIGHT_VISION_DURATION, 0, false, false, false));
+                    ((QuantumHelmet) stack.getItem())
+                            .consumeEnergy(
+                                    player,
+                                    stack,
+                                    UpgradeType.NIGHT_VISION.getCost() * (NIGHT_VISION_DURATION - remaining));
                 }
-            }
-            if (stack.getOrDefault(AAEComponents.NIGHT_VISION_ACTIVATED, false)) {
-                if (nv != null && nv.getDuration() < 210) {
+            } else if (activated) {
+                // Turned off or out of power: drop our effect at once (a longer effect from elsewhere stays).
+                if (nv != null && nv.getDuration() <= NIGHT_VISION_DURATION) {
                     player.removeEffect(MobEffects.NIGHT_VISION);
-                    stack.remove(AAEComponents.NIGHT_VISION_ACTIVATED);
                 }
+                stack.remove(AAEComponents.NIGHT_VISION_ACTIVATED);
             }
         }
 
