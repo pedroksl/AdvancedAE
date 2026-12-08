@@ -617,6 +617,10 @@ public class AdvPatternProviderLogic implements InternalInventoryHost, ICrafting
         }
 
         boolean didSomething = false;
+        // Look up each side's adapter once per call instead of once per leftover stack.
+        EnumMap<Direction, PatternProviderTarget> sideAdapters =
+                directionMap != null ? new EnumMap<>(Direction.class) : null;
+        var defaultAdapter = adapter;
 
         for (var it = sendList.listIterator(); it.hasNext(); ) {
             var stack = it.next();
@@ -624,10 +628,13 @@ public class AdvPatternProviderLogic implements InternalInventoryHost, ICrafting
             long amount = stack.amount();
 
             if (directionMap != null) {
+                adapter = defaultAdapter;
                 Direction dir = directionMap.get(what);
-                var newAdapter = findAdapter(sendDirection, dir);
-                if (newAdapter != null) {
-                    adapter = newAdapter;
+                if (dir != null) {
+                    var newAdapter = sideAdapters.computeIfAbsent(dir, d -> findAdapter(sendDirection, d));
+                    if (newAdapter != null) {
+                        adapter = newAdapter;
+                    }
                 }
             }
 
