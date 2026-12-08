@@ -92,6 +92,11 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
 
     public static final String NBT_SEND_LIST = "sendList";
 
+    // Backpressure: once this many distinct keys are waiting to be exported, stop crafting until some drain.
+    private static final int MAX_PENDING_KEYS = 32;
+    // Cap on ME insert attempts per tick when draining the pending export list.
+    private static final int MAX_EXPORT_INSERTS_PER_TICK = 16;
+
     private final IUpgradeInventory upgrades;
     private final IConfigManager configManager;
 
@@ -109,7 +114,8 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
     private boolean working = false;
     private YesNo lastRedstoneState;
 
-    private final List<GenericStack> sendList = new ArrayList<>();
+    // Pending exports to ME, merged by key. Insertion order is kept so draining is fair.
+    private final LinkedHashMap<AEKey, Long> sendList = new LinkedHashMap<>();
     private final IActionSource mySrc;
     private boolean isActive = false;
 
@@ -296,14 +302,19 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
         return false;
     }
 
-    private boolean hasCraftWork() {
+    /**
+     * Returns the jobs that can craft this tick together with how many crafts each can do. Each job's network
+     * query runs once per tick here, instead of once per check and again in the craft itself.
+     */
+    private List<int[]> collectCraftableJobs() {
         if (!initialized) {
             makeCraftingRecipeList();
             initialized = true;
         }
 
+        List<int[]> result = new ArrayList<>();
         if (!this.isEnabled()) {
-            return false;
+            return result;
         }
 
         for (var x = 0; x < this.craftingJobs.size(); x++) {
@@ -311,13 +322,17 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
             if (job == null || job.pattern == null || invalidPatternSlots.get(x) || !enabledPatternSlots.get(x))
                 continue;
 
-            if (maximumCraftableAmount(job) > 0) {
-                if (hasAvailableOutputStorage(job)) {
-                    return true;
-                }
+            // Check the output first: it is cheap and skips the network queries for blocked jobs.
+            if (!hasAvailableOutputStorage(job)) {
+                continue;
+            }
+
+            int amount = maximumCraftableAmount(job);
+            if (amount > 0) {
+                result.add(new int[] {x, amount});
             }
         }
-        return false;
+        return result;
     }
 
     private int maximumCraftableAmount(CraftingJob job) {
@@ -372,7 +387,8 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
                     .getInventory()
                     .extract(output.what(), maxStock, Actionable.SIMULATE, this.mySrc);
 
-            var amountInOutput = 0;
+            // Count what is already crafted but still waiting to be exported, so the limit is not overshot.
+            long amountInOutput = this.sendList.getOrDefault(output.what(), 0L);
             for (int x = 0; x < this.outputInv.size(); x++) {
                 var stack = this.outputInv.getStackInSlot(x);
                 if (stack.is(output.what().wrapForDisplayOrFilter().getItem())) {
@@ -396,8 +412,14 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
 
     private boolean hasAvailableOutputStorage(CraftingJob job) {
         if (isExportToMe()) {
-            return this.sendList.stream()
-                    .noneMatch(p -> p.what().matches(job.pattern.getOutputs().getFirst()));
+            if (this.sendList.size() >= MAX_PENDING_KEYS) {
+                return false;
+            }
+            for (var output : job.pattern.getOutputs()) {
+                if (this.sendList.containsKey(output.what())) {
+                    return false;
+                }
+            }
         } else {
             for (var output : job.pattern.getOutputs()) {
                 if (output.what() instanceof AEItemKey key) {
@@ -430,7 +452,9 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
             return TickRateModulation.IDLE;
         }
 
-        if (this.hasCraftWork()) {
+        boolean crafted = false;
+        var craftable = this.collectCraftableJobs();
+        if (!craftable.isEmpty()) {
             final int speedFactor =
                     switch (this.upgrades.getInstalledUpgrades(AEItems.SPEED_CARD)) {
                         default -> 1;
@@ -441,7 +465,8 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
                     };
 
             this.setWorking(true);
-            getMainNode().ifPresent(grid -> {
+            var grid = getMainNode().getGrid();
+            if (grid != null) {
                 IEnergyService eg = grid.getEnergyService();
                 IEnergySource src = this;
 
@@ -456,38 +481,33 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
 
                 if (powerReq > powerThreshold) {
                     src.extractAEPower(powerConsumption, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                    performCrafts(speedFactor);
+                    for (var entry : craftable) {
+                        var job = getNextJob(entry[0]);
+                        if (job == null) continue;
+                        // A craft earlier in this tick may have used shared inputs; only then re-query, so the
+                        // keep-minimum-input settings still hold.
+                        int amount = crafted ? maximumCraftableAmount(job) : entry[1];
+                        if (amount <= 0) continue;
+                        if (performCraft(job, Math.min(amount, speedFactor)) > 0) {
+                            crafted = true;
+                        }
+                    }
                 }
-            });
+            }
         } else {
             setWorking(false);
         }
 
-        if (this.pushOutResult()) {
+        if (this.pushOutResult() || crafted) {
             return TickRateModulation.URGENT;
         }
 
-        return this.hasCraftWork()
-                ? TickRateModulation.URGENT
-                : this.hasAutoExportWork() ? TickRateModulation.SLOWER : TickRateModulation.IDLE;
+        return this.hasAutoExportWork() ? TickRateModulation.SLOWER : TickRateModulation.IDLE;
     }
 
-    private void performCrafts(int maxCrafts) {
-        for (var x = 0; x < craftingJobs.size(); x++) {
-            var job = getNextJob(x);
-            if (job == null || invalidPatternSlots.get(x) || !enabledPatternSlots.get(x)) {
-                continue;
-            }
-
-            final int craftAmount = maximumCraftableAmount(job);
-            final int toCraft = Math.min(craftAmount, maxCrafts);
-            performCraft(job, toCraft);
-        }
-    }
-
-    private void performCraft(CraftingJob job, int toCraft) {
-        if (this.getGridNode() == null) return;
-        if (job == null || job.pattern == null) return;
+    private int performCraft(CraftingJob job, int toCraft) {
+        if (this.getGridNode() == null) return 0;
+        if (job == null || job.pattern == null) return 0;
 
         var inputs = job.pattern.getInputs();
         var outputs = job.pattern.getOutputs();
@@ -575,10 +595,11 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
 
                 // Failed to add to ME System, add to send list to try again later
                 if (successfulReturn < toReturn) {
-                    this.sendList.add(new GenericStack(input.what(), toReturn - successfulReturn));
+                    this.addToSendList(input.what(), toReturn - successfulReturn);
                 }
             }
         }
+        return completeRecipes;
     }
 
     private @Nullable CraftingJob getNextJob(int jobIndex) {
@@ -592,7 +613,7 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
 
     private void addToSendList(AEKey what, long amount) {
         if (amount > 0) {
-            this.sendList.add(new GenericStack(what, amount));
+            this.sendList.merge(what, amount, Long::sum);
 
             this.getMainNode().ifPresent((grid, node) -> grid.getTickManager().alertDevice(node));
         }
@@ -622,19 +643,29 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
         var storage = grid.getStorageService();
 
         boolean didSomething = false;
-        for (var it = sendList.listIterator(); it.hasNext(); ) {
-            var stack = it.next();
-            var what = stack.what();
-            long amount = stack.amount();
+        int attempts = 0;
+        // Keys that accepted nothing go to the back, so one stuck key cannot starve the others.
+        List<Map.Entry<AEKey, Long>> rejected = new ArrayList<>();
+        for (var it = sendList.entrySet().iterator(); it.hasNext() && attempts < MAX_EXPORT_INSERTS_PER_TICK; ) {
+            var entry = it.next();
+            var what = entry.getKey();
+            long amount = entry.getValue();
+            attempts++;
 
             var inserted = storage.getInventory().insert(what, amount, Actionable.MODULATE, this.mySrc);
             if (inserted >= amount) {
                 it.remove();
                 didSomething = true;
             } else if (inserted > 0) {
-                it.set(new GenericStack(what, amount - inserted));
+                entry.setValue(amount - inserted);
                 didSomething = true;
+            } else {
+                it.remove();
+                rejected.add(Map.entry(what, amount));
             }
+        }
+        for (var entry : rejected) {
+            this.sendList.merge(entry.getKey(), entry.getValue(), Long::sum);
         }
         return didSomething;
     }
@@ -754,8 +785,8 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
         this.configManager.writeToNBT(data, registries);
 
         ListTag sendListTag = new ListTag();
-        for (var toSend : this.sendList) {
-            sendListTag.add(GenericStack.writeTag(registries, toSend));
+        for (var toSend : this.sendList.entrySet()) {
+            sendListTag.add(GenericStack.writeTag(registries, new GenericStack(toSend.getKey(), toSend.getValue())));
         }
         data.put(NBT_SEND_LIST, sendListTag);
     }
@@ -794,11 +825,14 @@ public class QuantumCrafterEntity extends AENetworkedPoweredBlockEntity
         this.upgrades.readFromNBT(data, "upgrades", registries);
         this.configManager.readFromNBT(data, registries);
 
+        // Replace, not append: loading the same entity twice must not duplicate the queue.
+        // Old saves may hold tens of thousands of unmerged entries; merging here collapses them.
+        this.sendList.clear();
         var sendListTag = data.getList(NBT_SEND_LIST, Tag.TAG_COMPOUND);
         for (int i = 0; i < sendListTag.size(); ++i) {
             var stack = GenericStack.readTag(registries, sendListTag.getCompound(i));
-            if (stack != null) {
-                this.addToSendList(stack.what(), stack.amount());
+            if (stack != null && stack.amount() > 0) {
+                this.sendList.merge(stack.what(), stack.amount(), Long::sum);
             }
         }
     }
