@@ -250,6 +250,13 @@ public class ReactionChamberEntity extends AENetworkedPoweredBlockEntity
     }
 
     public void onChangeInventory(AppEngInternalInventory inv, int slot) {
+        if (inv == this.outputInv) {
+            // The output slot does not decide the recipe, so skip the recipe search. The renderer shows the slot,
+            // so the client still needs the update.
+            this.markForUpdate();
+            getMainNode().ifPresent((grid, node) -> grid.getTickManager().wakeDevice(node));
+            return;
+        }
         onChangeInventory();
     }
 
@@ -471,25 +478,39 @@ public class ReactionChamberEntity extends AENetworkedPoweredBlockEntity
             if (target != null) {
                 var source = IActionSource.ofMachine(this);
                 var movedStacks = false;
+                // Simulate first: when the target is full, leave our inventories untouched. Taking the output out
+                // and putting it back marked the chamber dirty, which re-ran the recipe search every tick.
                 var genStack = GenericStack.fromItemStack(this.outputInv.getStackInSlot(0));
                 if (genStack != null && genStack.what() != null) {
-                    var extractedStack = this.outputInv.extractItem(0, 64, false);
-                    var inserted =
-                            target.insert(genStack.what(), extractedStack.getCount(), Actionable.MODULATE, source);
-                    extractedStack.setCount(extractedStack.getCount() - (int) inserted);
-                    this.outputInv.insertItem(0, extractedStack, false);
-                    movedStacks |= inserted > 0;
+                    var available =
+                            Math.min(64, this.outputInv.getStackInSlot(0).getCount());
+                    var accepted = target.insert(genStack.what(), available, Actionable.SIMULATE, source);
+                    if (accepted > 0) {
+                        var extractedStack = this.outputInv.extractItem(0, (int) accepted, false);
+                        var inserted =
+                                target.insert(genStack.what(), extractedStack.getCount(), Actionable.MODULATE, source);
+                        extractedStack.setCount(extractedStack.getCount() - (int) inserted);
+                        if (!extractedStack.isEmpty()) {
+                            this.outputInv.insertItem(0, extractedStack, false);
+                        }
+                        movedStacks |= inserted > 0;
+                    }
                 }
 
                 var outFluid = this.fluidInv.getStack(0);
                 if (outFluid != null && outFluid.what() != null) {
-                    var extracted = this.fluidInv.extract(0, outFluid.what(), outFluid.amount(), Actionable.MODULATE);
-                    var inserted = target.insert(outFluid.what(), extracted, Actionable.MODULATE, source);
-                    this.fluidInv.add(0, ((AEFluidKey) outFluid.what()), (int) (extracted - inserted));
+                    var accepted = target.insert(outFluid.what(), outFluid.amount(), Actionable.SIMULATE, source);
+                    if (accepted > 0) {
+                        var extracted = this.fluidInv.extract(0, outFluid.what(), accepted, Actionable.MODULATE);
+                        var inserted = target.insert(outFluid.what(), extracted, Actionable.MODULATE, source);
+                        if (extracted > inserted) {
+                            this.fluidInv.add(0, ((AEFluidKey) outFluid.what()), (int) (extracted - inserted));
+                        }
 
-                    if (this.fluidInv.getAmount(0) == 0) clearFluidOut();
+                        if (this.fluidInv.getAmount(0) == 0) clearFluidOut();
 
-                    movedStacks |= inserted > 0;
+                        movedStacks |= inserted > 0;
+                    }
                 }
 
                 if (movedStacks) {
