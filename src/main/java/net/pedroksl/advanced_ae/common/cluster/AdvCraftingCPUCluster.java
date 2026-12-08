@@ -34,6 +34,10 @@ public class AdvCraftingCPUCluster implements IAECluster {
     private final BlockPos boundsMax;
 
     private final HashMap<UUID, AdvCraftingCPU> activeCpus = new HashMap<>();
+    // Copy of activeCpus.values() for the hot paths (every ME insert, every crafting tick), rebuilt only when the
+    // map changes. Iterating it is safe even if a CPU is removed while we iterate.
+    private static final AdvCraftingCPU[] NO_CPUS = new AdvCraftingCPU[0];
+    private AdvCraftingCPU[] cpuSnapshot = NO_CPUS;
     private AdvCraftingCPU remainingStorageCpu;
     private final List<AdvCraftingBlockEntity> blockEntities = new ArrayList<>();
     private final List<CraftingMonitorBlockEntity> status = new ArrayList<>();
@@ -231,20 +235,23 @@ public class AdvCraftingCPUCluster implements IAECluster {
         var submitResult = newCpu.craftingLogic.trySubmitJob(grid, plan, src, requestingMachine);
         if (submitResult.successful()) {
             this.activeCpus.put(uniqueId, newCpu);
+            onCpusChanged();
             recalculateRemainingStorage();
-            updateGridForChangedCpu(this);
+            // No grid event here: the only listener is AE2's CraftingService, which then rebuilds every cluster
+            // and walks every block of this multiblock. Requester links are added by trySubmitJob, and the mixin
+            // notices the new CPU through its change tracking.
         }
         return submitResult;
     }
 
     private void killCpu(UUID id, boolean updateGrid) {
         var cpu = this.activeCpus.get(id);
+        if (cpu == null) {
+            return;
+        }
         cpu.craftingLogic.cancel();
         cpu.craftingLogic.markForDeletion();
         recalculateRemainingStorage();
-        if (updateGrid) {
-            updateGridForChangedCpu(this);
-        }
     }
 
     private void killCpu(UUID uniqueId) {
@@ -252,26 +259,46 @@ public class AdvCraftingCPUCluster implements IAECluster {
     }
 
     protected void deactivate(UUID uniqueId) {
-        this.activeCpus.remove(uniqueId);
+        if (this.activeCpus.remove(uniqueId) != null) {
+            onCpusChanged();
+        }
         recalculateRemainingStorage();
-        updateGridForChangedCpu(this);
+    }
+
+    private void onCpusChanged() {
+        this.cpuSnapshot = this.activeCpus.values().toArray(NO_CPUS);
+    }
+
+    /**
+     * All CPUs of this cluster, including finished ones still emptying their inventory. Do not modify.
+     */
+    public AdvCraftingCPU[] getCpuSnapshot() {
+        return this.cpuSnapshot;
+    }
+
+    private static boolean isListed(AdvCraftingCPU cpu) {
+        return cpu.craftingLogic.hasJob() || cpu.craftingLogic.isMarkedForDeletion();
+    }
+
+    /**
+     * Marks CPUs whose job finished for removal. Called once per tick by the crafting service, instead of as a
+     * side effect of every getActiveCPUs() call (which ran on every item inserted into the network).
+     */
+    public void reapFinishedCpus() {
+        for (var cpu : this.cpuSnapshot) {
+            if (!isListed(cpu) && cpu.uniqueId != null) {
+                killCpu(cpu.uniqueId);
+            }
+        }
     }
 
     public List<AdvCraftingCPU> getActiveCPUs() {
-        var list = new ArrayList<AdvCraftingCPU>();
-        var killList = new ArrayList<UUID>();
-        for (var cpuEntry : activeCpus.entrySet()) {
-            var cpu = cpuEntry.getValue();
-            if (cpu.craftingLogic.hasJob() || cpu.craftingLogic.isMarkedForDeletion()) {
+        var list = new ArrayList<AdvCraftingCPU>(this.cpuSnapshot.length);
+        for (var cpu : this.cpuSnapshot) {
+            if (isListed(cpu)) {
                 list.add(cpu);
-            } else {
-                killList.add(cpuEntry.getKey());
             }
         }
-        for (var cpuId : killList) {
-            killCpu(cpuId);
-        }
-
         return list;
     }
 
@@ -377,6 +404,7 @@ public class AdvCraftingCPUCluster implements IAECluster {
                 cpu.readFromNBT(pair.getCompound("cpu"), registries);
             }
         }
+        onCpusChanged();
         this.configManager.readFromNBT(data, registries);
         recalculateRemainingStorage();
     }

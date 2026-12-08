@@ -74,6 +74,14 @@ public class MixinCraftingService {
     @Shadow
     private long lastProcessedCraftingLogicChangeTick;
 
+    // Change state of our CPUs as of the last "currently crafting" rebuild. AE2 only tracks its own CPUs, so we
+    // keep ours separately and force a rebuild only when ours actually changed.
+    @Unique
+    private long advancedAE$lastAdvChange = Long.MIN_VALUE;
+
+    @Unique
+    private int advancedAE$lastAdvCpuCount = -1;
+
     @Inject(
             method = "onServerEndTick",
             at =
@@ -84,17 +92,25 @@ public class MixinCraftingService {
                             ordinal = 0))
     private void tickAdvClusters1(CallbackInfo ci, @Local long latestChange) {
         long latestChangeLocal = 0;
+        int cpuCount = 0;
         for (var cluster : this.advancedAE$advCraftingCPUClusters) {
             if (cluster != null) {
+                cluster.reapFinishedCpus();
+
                 for (var cpu : cluster.getActiveCPUs()) {
                     cpu.craftingLogic.tickCraftingLogic(energyGrid, (CraftingService) (Object) this);
                     latestChangeLocal = Math.max(latestChangeLocal, cpu.craftingLogic.getLastModifiedOnTick());
+                    cpuCount++;
                 }
             }
         }
 
-        if (latestChangeLocal > latestChange) {
-            // our crafting CPUs did something, fire notifications
+        if (latestChangeLocal != this.advancedAE$lastAdvChange || cpuCount != this.advancedAE$lastAdvCpuCount) {
+            this.advancedAE$lastAdvChange = latestChangeLocal;
+            this.advancedAE$lastAdvCpuCount = cpuCount;
+            // our crafting CPUs changed, rebuild currentlyCrafting and fire notifications. Before, this was set
+            // whenever our latest change was newer than AE2's, which stayed true forever, so the set was rebuilt
+            // every tick.
             this.lastProcessedCraftingLogicChangeTick = -1;
         }
     }
@@ -138,9 +154,8 @@ public class MixinCraftingService {
 
         for (var blockEntity : this.grid.getMachines(AdvCraftingBlockEntity.class)) {
             final AdvCraftingCPUCluster cluster = blockEntity.getCluster();
-            if (cluster != null) {
-                this.advancedAE$advCraftingCPUClusters.add(cluster);
-
+            // Every block of a multiblock reports the same cluster; handle each cluster once.
+            if (cluster != null && this.advancedAE$advCraftingCPUClusters.add(cluster)) {
                 for (var cpu : cluster.getActiveCPUs()) {
                     ICraftingLink maybeLink = cpu.craftingLogic.getLastLink();
                     if (maybeLink != null) {
@@ -158,10 +173,17 @@ public class MixinCraftingService {
             Actionable type,
             CallbackInfoReturnable<Long> cir,
             @Local(ordinal = 1) long inserted) {
-        for (var cluster : this.advancedAE$advCraftingCPUClusters) {
-            if (cluster != null) {
-                for (var cpu : cluster.getActiveCPUs()) {
-                    inserted += cpu.craftingLogic.insert(what, amount - inserted, type);
+        // Runs for every item inserted into the network: no allocation, and stop once everything is placed.
+        if (inserted < amount) {
+            outer:
+            for (var cluster : this.advancedAE$advCraftingCPUClusters) {
+                if (cluster != null) {
+                    for (var cpu : cluster.getCpuSnapshot()) {
+                        inserted += cpu.craftingLogic.insert(what, amount - inserted, type);
+                        if (inserted >= amount) {
+                            break outer;
+                        }
+                    }
                 }
             }
         }
@@ -193,7 +215,7 @@ public class MixinCraftingService {
         } else {
             var advCluster = advancedAE$findSuitableAdvCraftingCPU(job, src, unsuitableCpusResult);
             if (advCluster != null) {
-                updateList = true;
+                // No updateList here: the tick notices the new CPU, and a full cluster rebuild per job is costly.
                 cir.setReturnValue(advCluster.submitJob(this.grid, job, src, requestingMachine));
             } else if (cpuCluster == null) {
                 var unsuitableCpus = unsuitableCpusResult.getValue();
@@ -268,7 +290,7 @@ public class MixinCraftingService {
     @Inject(method = "getRequestedAmount", at = @At("RETURN"), cancellable = true)
     private void onGetRequestedAmount(AEKey what, CallbackInfoReturnable<Long> cir, @Local long requested) {
         for (var cluster : this.advancedAE$advCraftingCPUClusters) {
-            for (var cpu : cluster.getActiveCPUs()) {
+            for (var cpu : cluster.getCpuSnapshot()) {
                 requested += cpu.craftingLogic.getWaitingFor(what);
             }
         }

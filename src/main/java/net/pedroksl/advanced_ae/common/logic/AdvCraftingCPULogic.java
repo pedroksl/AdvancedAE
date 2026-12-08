@@ -64,6 +64,14 @@ public class AdvCraftingCPULogic {
 
     private boolean markedForDeletion = false;
 
+    /**
+     * When the network cannot take back a finished job's items, retry only every STORE_RETRY_TICKS ticks instead
+     * of re-inserting every stack every tick.
+     */
+    private static final int STORE_RETRY_TICKS = 20;
+
+    private long nextStoreAttemptTick = 0;
+
     public AdvCraftingCPULogic(AdvCraftingCPU cpu) {
         this.cpu = cpu;
     }
@@ -117,7 +125,13 @@ public class AdvCraftingCPULogic {
         cantStoreItems = false;
         // If we don't have a job, just try to dump our items.
         if (this.job == null) {
-            this.storeItems();
+            long now = TickHandler.instance().getCurrentTick();
+            if (now >= this.nextStoreAttemptTick) {
+                this.storeItems();
+                if (!this.inventory.list.isEmpty()) {
+                    this.nextStoreAttemptTick = now + STORE_RETRY_TICKS;
+                }
+            }
             if (!this.inventory.list.isEmpty()) {
                 cantStoreItems = true;
             } else {
@@ -365,16 +379,25 @@ public class AdvCraftingCPULogic {
 
         var storage = g.getStorageService().getInventory();
 
+        boolean changed = false;
         for (var entry : this.inventory.list) {
-            this.postChange(entry.getKey());
             var inserted = storage.insert(entry.getKey(), entry.getLongValue(), Actionable.MODULATE, cpu.getSrc());
+            if (inserted <= 0) {
+                continue;
+            }
+
+            // Only notify when something moved; a full network used to post a change for every stack every tick.
+            this.postChange(entry.getKey());
+            changed = true;
 
             // The network was unable to receive all of the items, i.e. no or not enough storage space left
             entry.setValue(entry.getLongValue() - inserted);
         }
         this.inventory.list.removeZeros();
 
-        cpu.markDirty();
+        if (changed) {
+            cpu.markDirty();
+        }
     }
 
     private void postChange(AEKey what) {
