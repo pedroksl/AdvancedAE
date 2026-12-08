@@ -50,6 +50,9 @@ public class AppliedFluxPlugin {
     public static double rechargeAeStorageItem(
             IGrid grid, double neededPower, Player player, ItemStack stack, IAEItemPowerStorage aePowerStorage) {
         try {
+            if (neededPower <= 0) {
+                return neededPower;
+            }
             var storage = grid.getStorageService();
 
             var mult = PowerMultiplier.CONFIG;
@@ -62,13 +65,19 @@ public class AppliedFluxPlugin {
                             Actionable.MODULATE,
                             IActionSource.ofPlayer(player)));
 
+            if (extracted <= 0) {
+                return neededPower;
+            }
+
             var remainder = aePowerStorage.injectAEPower(stack, extracted, Actionable.MODULATE);
-            storage.getInventory()
-                    .insert(
-                            FluxKey.of(EnergyType.FE),
-                            (long) mult.divide(remainder),
-                            Actionable.MODULATE,
-                            IActionSource.ofPlayer(player));
+            if (remainder > 0) {
+                storage.getInventory()
+                        .insert(
+                                FluxKey.of(EnergyType.FE),
+                                (long) mult.divide(remainder),
+                                Actionable.MODULATE,
+                                IActionSource.ofPlayer(player));
+            }
 
             neededPower -= extracted - remainder;
         } catch (Throwable ignored) {
@@ -79,12 +88,30 @@ public class AppliedFluxPlugin {
 
     public static void rechargeEnergyStorage(IGrid grid, int afRate, IActionSource source, IEnergyStorage cap) {
         try {
-            var storage = grid.getStorageService();
+            if (cap == null || afRate <= 0) {
+                return;
+            }
 
+            // Ask the target how much it can take before touching the network. Pulling afRate (often
+            // Integer.MAX_VALUE) and pushing the rest back every tick cost two full FE storage passes per machine
+            // even when the buffer was already full, and lost any FE the network refused to take back.
+            var wanted = cap.receiveEnergy(afRate, true);
+            if (wanted <= 0) {
+                return;
+            }
+
+            var storage = grid.getStorageService();
             var extracted =
-                    storage.getInventory().extract(FluxKey.of(EnergyType.FE), afRate, Actionable.MODULATE, source);
+                    storage.getInventory().extract(FluxKey.of(EnergyType.FE), wanted, Actionable.MODULATE, source);
+            if (extracted <= 0) {
+                return;
+            }
+
             var inserted = cap.receiveEnergy((int) extracted, false);
-            storage.getInventory().insert(FluxKey.of(EnergyType.FE), extracted - inserted, Actionable.MODULATE, source);
+            if (extracted > inserted) {
+                storage.getInventory()
+                        .insert(FluxKey.of(EnergyType.FE), extracted - inserted, Actionable.MODULATE, source);
+            }
         } catch (Throwable ignored) {
             // NO_OP
         }
