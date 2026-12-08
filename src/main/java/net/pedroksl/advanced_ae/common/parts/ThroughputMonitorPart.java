@@ -133,7 +133,8 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
     public boolean readFromStream(RegistryFriendlyByteBuf data) {
         boolean needRedraw = super.readFromStream(data);
 
-        var reportedValue = data.readLong();
+        // Written as a double in writeToStream; reading a long here showed wrong values on the client.
+        var reportedValue = data.readDouble();
         needRedraw |= reportedValue != this.lastReportedValue;
         this.lastReportedValue = reportedValue;
 
@@ -279,6 +280,9 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
             return TickRateModulation.URGENT;
         }
 
+        var previousText = this.lastHumanReadableValue;
+        var previousSign = Math.signum(this.lastReportedValue);
+
         // Normal update schedule
         if (this.workRoutine == this.lastWorkRoutine) {
             var amountPerTick = cache.averagePerTick(this.workRoutine.timeLimit_s);
@@ -295,7 +299,10 @@ public class ThroughputMonitorPart extends AbstractMonitorPart implements IGridT
         }
 
         updateState(currentAmount, currentTick);
-        this.getHost().markForUpdate();
+        // Resend the whole cable bus only when what the monitor shows (text or arrow) changed.
+        if (!previousText.equals(this.lastHumanReadableValue) || previousSign != Math.signum(this.lastReportedValue)) {
+            this.getHost().markForUpdate();
+        }
 
         return TickRateModulation.SLOWER;
     }
