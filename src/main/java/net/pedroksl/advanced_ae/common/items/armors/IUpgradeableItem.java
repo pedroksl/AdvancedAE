@@ -14,7 +14,6 @@ import net.pedroksl.advanced_ae.common.definitions.AAEText;
 import net.pedroksl.advanced_ae.common.items.upgrades.UpgradeType;
 import net.pedroksl.ae2addonlib.api.IGridLinkedItem;
 
-import appeng.api.config.Actionable;
 import appeng.api.config.PowerMultiplier;
 import appeng.api.stacks.GenericStack;
 import appeng.core.localization.Tooltips;
@@ -169,11 +168,14 @@ public interface IUpgradeableItem extends IGridLinkedItem {
     }
 
     default void consumeEnergy(Player player, ItemStack stack, int amount) {
-        if (player.isCreative()) return;
+        if (player.isCreative() || amount <= 0) return;
+        // The server owns the stored energy and syncs it to the client; draining the client copy too only
+        // made the two disagree.
+        if (player.level().isClientSide()) return;
 
         if (stack.getItem() instanceof PoweredItem item) {
             var multi = PowerMultiplier.CONFIG;
-            item.extractAEPower(stack, multi.multiply(amount), Actionable.MODULATE);
+            ArmorEnergyDrain.consume(player, stack, item, multi.multiply(amount));
         } else {
             var energy = stack.getCapability(Capabilities.EnergyStorage.ITEM);
             if (energy != null) {

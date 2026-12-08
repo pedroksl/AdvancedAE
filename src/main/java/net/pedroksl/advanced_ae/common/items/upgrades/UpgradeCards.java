@@ -139,7 +139,14 @@ public class UpgradeCards {
         return false;
     }
 
+    // Network-touching upgrades run every few ticks instead of every tick; the work per run is scaled to match.
+    private static final int AUTO_FEED_INTERVAL = 20;
+    private static final int RECHARGE_INTERVAL = 10;
+
     public static boolean autoFeed(Level level, Player player, ItemStack stack) {
+        if (player.tickCount % AUTO_FEED_INTERVAL != 0) {
+            return false;
+        }
         if (player.getFoodData().needsFood()
                 && stack.getItem() instanceof QuantumHelmet helmet
                 && helmet.isUpgradeEnabledAndPowered(stack, UpgradeType.AUTO_FEED)
@@ -279,9 +286,14 @@ public class UpgradeCards {
                             && player.getInventory().getSlotWithRemainingSpace(itemEntity.getItem()) != -1) {
                         itemEntity.playerTouch(player);
                     }
-                    // Still move the items close to the player in case inventory is full
-                    itemEntity.setPos(pos);
+                    // Still move the items close to the player in case inventory is full, but leave items that
+                    // are already there alone: re-moving a pile every tick re-ran item merging and sent position
+                    // updates to every tracking player.
+                    if (itemEntity.isAlive() && itemEntity.distanceToSqr(pos) > 1.0) {
+                        itemEntity.setPos(pos);
+                    }
                 });
+                boolean didSomething = !items.isEmpty();
 
                 // Pick up experience
                 if (!level.isClientSide()) {
@@ -291,8 +303,10 @@ public class UpgradeCards {
                         player.takeXpDelay = 0;
                         xp.playerTouch(player);
                     });
+                    didSomething |= !xps.isEmpty();
                 }
-                return true;
+                // Only charge energy when the magnet actually had something to pull.
+                return didSomething;
             }
         }
         return false;
@@ -300,7 +314,8 @@ public class UpgradeCards {
 
     public static boolean regeneration(Level level, Player player, ItemStack stack) {
         if (stack.getItem() instanceof QuantumChestplate chest) {
-            if (chest.isUpgradeEnabledAndPowered(stack, UpgradeType.REGENERATION)) {
+            if (player.getHealth() < player.getMaxHealth()
+                    && chest.isUpgradeEnabledAndPowered(stack, UpgradeType.REGENERATION)) {
                 player.heal((float) (0.1 * AAEConfig.instance().getRenegerationPerTick()));
                 return true;
             }
@@ -309,6 +324,9 @@ public class UpgradeCards {
     }
 
     public static boolean recharging(Level level, Player player, ItemStack stack) {
+        if (player.tickCount % RECHARGE_INTERVAL != 0) {
+            return false;
+        }
         if (stack.getItem() instanceof QuantumArmorBase armor
                 && armor.isUpgradeEnabledAndPowered(stack, UpgradeType.CHARGING)
                 && armor.getLinkedPosition(stack) != null) {
@@ -318,7 +336,8 @@ public class UpgradeCards {
                 var energy = grid.getEnergyService();
 
                 var currentPower = armor.getAECurrentPower(stack);
-                var rate = armor.getChargeRate(stack);
+                // Runs every RECHARGE_INTERVAL ticks, so move that many ticks' worth of energy at once.
+                var rate = armor.getChargeRate(stack) * RECHARGE_INTERVAL;
                 var afRate = Integer.MAX_VALUE;
                 var maxPower = armor.getAEMaxPower(stack);
                 var neededPower = Math.min(rate, maxPower - currentPower);
@@ -329,9 +348,13 @@ public class UpgradeCards {
                 }
 
                 if (neededPower > 0 && energy.getStoredPower() > 0) {
-                    var extracted = energy.extractAEPower(rate, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                    // Take only what the armor still needs instead of the full rate.
+                    var extracted = energy.extractAEPower(
+                            Math.min(rate, neededPower), Actionable.MODULATE, PowerMultiplier.CONFIG);
                     var remainder = armor.injectAEPower(stack, extracted, Actionable.MODULATE);
-                    energy.injectPower(remainder, Actionable.MODULATE);
+                    if (remainder > 0) {
+                        energy.injectPower(remainder, Actionable.MODULATE);
+                    }
                 }
 
                 if (stack.getItem() instanceof QuantumChestplate) {
@@ -374,9 +397,16 @@ public class UpgradeCards {
             }
 
             if (energyService.getStoredPower() > 0) {
-                var extracted = energyService.extractAEPower(rate, Actionable.MODULATE, PowerMultiplier.CONFIG);
-                var inserted = cap.receiveEnergy((int) extracted, false);
-                energyService.injectPower(extracted - inserted, Actionable.MODULATE);
+                // Only take what the item can still accept, instead of pulling the full rate and pushing
+                // the rest back every tick.
+                var wanted = cap.receiveEnergy((int) Math.min(rate, Integer.MAX_VALUE), true);
+                if (wanted > 0) {
+                    var extracted = energyService.extractAEPower(wanted, Actionable.MODULATE, PowerMultiplier.CONFIG);
+                    var inserted = cap.receiveEnergy((int) extracted, false);
+                    if (extracted > inserted) {
+                        energyService.injectPower(extracted - inserted, Actionable.MODULATE);
+                    }
+                }
             }
         }
     }

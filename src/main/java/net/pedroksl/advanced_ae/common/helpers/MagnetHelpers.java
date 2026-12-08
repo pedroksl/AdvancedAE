@@ -29,10 +29,15 @@ public class MagnetHelpers {
 
             if (filter.isEmpty()) return true;
 
-            var containedInFilter = !filter.stream()
-                    .filter(gen -> AEItemKey.of(item.getItem()).matches(gen))
-                    .toList()
-                    .isEmpty();
+            // Build the key once per entity rather than once per filter entry.
+            var key = AEItemKey.of(item.getItem());
+            var containedInFilter = false;
+            for (var gen : filter) {
+                if (key != null && key.matches(gen)) {
+                    containedInFilter = true;
+                    break;
+                }
+            }
             return (containedInFilter && !blacklist) || (!containedInFilter && blacklist);
         }
 
