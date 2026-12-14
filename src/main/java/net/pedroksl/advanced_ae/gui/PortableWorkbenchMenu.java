@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import it.unimi.dsi.fastutil.shorts.ShortSet;
 
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 import net.pedroksl.advanced_ae.common.definitions.AAEMenus;
@@ -69,6 +70,7 @@ public class PortableWorkbenchMenu extends UpgradeableMenu<PortableCellWorkbench
         var cwi = getHost().getCell();
         if (cwi != null) {
             cwi.setFuzzyMode(getWorkbenchItem(), fuzzyMode);
+            getHost().saveChanges();
         }
     }
 
@@ -105,7 +107,37 @@ public class PortableWorkbenchMenu extends UpgradeableMenu<PortableCellWorkbench
     protected void setupUpgrades() {
         // We support up to 8 upgrade slots, see ICellWorkbenchItem, but we need to pre-create all slots here
         // while the active number of slots changes depending on the item inserted
-        var upgradeInventory = new SupplierInternalInventory<>(this::getCachedUpgrades);
+        var upgradeInventory = new SupplierInternalInventory<>(this::getCachedUpgrades) {
+            @Override
+            public void setItemDirect(int slotIndex, ItemStack stack) {
+                super.setItemDirect(slotIndex, stack);
+                saveHostChanges();
+            }
+
+            @Override
+            public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
+                var result = super.insertItem(slot, stack, simulate);
+                if (!simulate && result.getCount() != stack.getCount()) {
+                    saveHostChanges();
+                }
+                return result;
+            }
+
+            @Override
+            public ItemStack extractItem(int slot, int amount, boolean simulate) {
+                var result = super.extractItem(slot, amount, simulate);
+                if (!simulate && !result.isEmpty()) {
+                    saveHostChanges();
+                }
+                return result;
+            }
+
+            @Override
+            public void sendChangeNotification(int slot) {
+                super.sendChangeNotification(slot);
+                saveHostChanges();
+            }
+        };
         for (int i = 0; i < 8; i++) {
             OptionalRestrictedInputSlot slot = new OptionalRestrictedInputSlot(
                     RestrictedInputSlot.PlacableItemType.UPGRADES,
@@ -116,6 +148,18 @@ public class PortableWorkbenchMenu extends UpgradeableMenu<PortableCellWorkbench
                     this.getPlayerInventory());
             this.addSlot(slot, SlotSemantics.UPGRADE);
         }
+    }
+
+    private void saveHostChanges() {
+        if (!isClientSide()) {
+            getHost().saveChanges();
+        }
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        saveHostChanges();
     }
 
     public IUpgradeInventory getCachedUpgrades() {

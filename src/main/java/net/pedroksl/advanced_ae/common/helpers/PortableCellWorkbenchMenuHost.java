@@ -83,6 +83,7 @@ public class PortableCellWorkbenchMenuHost extends ItemMenuHost<QuantumHelmet>
                 // Copy items back. The cell may change the items on insert, for example if a fluid tank gets turned
                 // into a dummy fluid item.
                 copy(c, this.config);
+                this.saveChanges();
             }
         } finally {
             this.locked = false;
@@ -130,6 +131,10 @@ public class PortableCellWorkbenchMenuHost extends ItemMenuHost<QuantumHelmet>
     }
 
     public void saveChanges() {
+        if (!this.isValid()) {
+            return;
+        }
+
         this.getItemStack().set(LibComponents.ITEM_INVENTORY, this.cell.toItemContainerContents());
     }
 
