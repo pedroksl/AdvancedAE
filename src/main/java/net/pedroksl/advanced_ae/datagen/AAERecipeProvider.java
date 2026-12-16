@@ -80,6 +80,20 @@ public class AAERecipeProvider extends RecipeProvider {
                 .requires(AAEBlocks.SMALL_ADV_PATTERN_PROVIDER)
                 .unlockedBy("hasItem", has(AEBlocks.PATTERN_PROVIDER))
                 .save(c, AdvancedAE.makeId("smalladvpatpropart"));
+        CrystalAssemblerRecipeBuilder.assemble(AAEBlocks.ADV_PATTERN_PROVIDER)
+                .input(AAEBlocks.SMALL_ADV_PATTERN_PROVIDER)
+                .input(AEItems.CAPACITY_CARD, 3)
+                .input(Items.CRAFTING_TABLE, 3)
+                .input(EAESingletons.CONCURRENT_PROCESSOR)
+                .input(ConventionTags.GLASS_CABLE, 6)
+                .save(Addons.EXTENDEDAE.conditionalRecipe(c), AdvancedAE.makeId("eaeadvpatproassembler"));
+        CrystalAssemblerRecipeBuilder.assemble(AAEBlocks.ADV_PATTERN_PROVIDER)
+                .input(AAEItems.SMALL_ADV_PATTERN_PROVIDER)
+                .input(AEItems.CAPACITY_CARD, 3)
+                .input(Items.CRAFTING_TABLE, 3)
+                .input(EAESingletons.CONCURRENT_PROCESSOR)
+                .input(ConventionTags.GLASS_CABLE, 6)
+                .save(Addons.EXTENDEDAE.conditionalRecipe(c), AdvancedAE.makeId("eaeadvpatproassemblerpart"));
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, AAEBlocks.REACTION_CHAMBER)
                 .pattern("EME")
                 .pattern("FVF")
