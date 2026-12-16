@@ -1,4 +1,4 @@
-// 1.21.1	2025-10-31T00:34:25.8882349	Recipes
+// 1.21.1	2026-12-15T18:39:43.7591661	Recipes
 2d349f91c6036ab7bf88f769dd0f88aa22c4e2c5 data/advanced_ae/advancement/recipes/misc/advanced_io_bus.json
 740aa82f7b3882c24a73e3f3ba26cf4ce1392d20 data/advanced_ae/advancement/recipes/misc/advpartenc.json
 609d17bb0993426b96e5ba02d2c15b8e953f79da data/advanced_ae/advancement/recipes/misc/advpatpro2.json
@@ -82,6 +82,8 @@ a0a851f4b1d93b46eb9eb0a7532d214817d2c1a1 data/advanced_ae/recipe/camo_card.json
 60d6fe8230c741170c720be96993daaba141c578 data/advanced_ae/recipe/chippedbudding.json
 43b64f36d1fdc4cec3f62473702c0370a6743ee3 data/advanced_ae/recipe/damagedbudding.json
 ef5f123a6f23af90629fccd3195db9d8ba340161 data/advanced_ae/recipe/eaeadvpatpro.json
+266a009a8a1be9c561aead269cf1306f456670e7 data/advanced_ae/recipe/eaeadvpatproassembler.json
+bb3514a69cb596f7f24d68729ebf40c0e66b858c data/advanced_ae/recipe/eaeadvpatproassemblerpart.json
 f3cb74991120611ce20daa02bfcd6a853c62cbfe data/advanced_ae/recipe/eaelargeappupgrade.json
 509d3b0f01e148ff95c38755067c7328ff2e278f data/advanced_ae/recipe/eaequantumaccel.json
 da5ca9f6d3a6bdec553c86d7473a890d76b2d59f data/advanced_ae/recipe/eaequantumdataentangler.json
