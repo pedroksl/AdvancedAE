@@ -20,7 +20,7 @@ mejoras.
 <ItemImage id="advanced_ae:adv_pattern_provider_upgrade" scale="3"></ItemImage>
 
 Estas mejoras se pueden usar en los proveedores de patrones AE normales y en los proveedores de patrones extendidos de
-ExtendedAE. Usarlo en estas máquinas las actualizará a la versión avanzada manteniendo la misma cantidad de ranuras que
+ExtendedAE. Usarlas en estas máquinas las mejorará a la versión avanzada manteniendo la misma cantidad de ranuras que
 tenían anteriormente. Esto significa que no perderás los materiales utilizados para mejorar los proveedores
 normales a proveedores extendidos en el proceso.
 
