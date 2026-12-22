@@ -17,7 +17,7 @@ item_ids:
 <IsometricCamera yaw="195" pitch="30" />
 </GameScene>
 
-Los <ItemLink id="advanced_ae:throughput_monitor" /> son un subtipo de monitor. Proporcionan las mismas funcionalidades que un <ItemLink id="ae2:storage_monitor" />,
+El <ItemLink id="advanced_ae:throughput_monitor" /> es un subtipo de monitor. Proporciona las mismas funcionalidades que un <ItemLink id="ae2:storage_monitor" />,
 con la adición de un medidor de rendimiento. Hará un seguimiento de un solo tipo de objeto/fluido y monitoreará los cambios en su
 cantidad, mostrando la cantidad por segundo al usuario.
 

@@ -97,7 +97,7 @@ ingrediente de fabricación para todas las tarjetas de mejora.
 <ItemImage id="advanced_ae:auto_feeding_card" scale="2"></ItemImage>
 
 La <ItemLink id="advanced_ae:auto_feeding_card" /> permite la selección de objetos específicos para alimentar al jugador.
-Simplemente arrastra los objetos deseados a las ranuras de filtro y si el equipo está vinculado a la cuadrícula AE2,
+Simplemente arrastra los objetos deseados a las ranuras de filtro y si el equipo está vinculado a la red AE2,
 intentará encontrarlos en el sistema para alimentar al jugador cuando tenga hambre.
 
 <br/>
@@ -157,7 +157,7 @@ Estas mejoras cambian el movimiento vertical, permitiendo alturas de salto más 
 La <ItemLink id="advanced_ae:flight_card" /> habilita el vuelo creativo cuando está instalada. La velocidad de vuelo se puede configurar
 usando el control deslizante en la interfaz de usuario. También se ve afectada por las mejoras de velocidad al caminar/correr de forma aditiva.
 
-### Tarjeta de drift de vuelo
+### Tarjeta de desplazamiento de vuelo
 
 La <ItemLink id="advanced_ae:flight_drift_card" /> solo funciona cuando la <ItemLink id="advanced_ae:flight_card" /> está instalada y agrega otro
 control deslizante de configuración para cambiar la inercia que afecta el vuelo creativo. Los valores más bajos hacen que te detengas más rápido, deteniéndote
@@ -170,7 +170,7 @@ instantáneamente cuando el valor se establece en 0.
 <ItemImage id="advanced_ae:recharging_card" scale="2"></ItemImage>
 
 La <ItemLink id="advanced_ae:recharging_card" /> habilita la recarga inalámbrica para la pieza equipada. Esto requiere un
-enlace a la cuadrícula y estar dentro del alcance del punto de acceso. Instalar esta mejora en la pechera tiene el beneficio adicional
+enlace a la red y estar dentro del alcance del punto de acceso. Instalar esta mejora en la pechera tiene el beneficio adicional
 de también cargar las ranuras del inventario.
 
 <br/>
@@ -179,7 +179,7 @@ de también cargar las ranuras del inventario.
 
 <ItemImage id="advanced_ae:portable_workbench_card" scale="2"></ItemImage>
 
-La <ItemLink id="advanced_ae:portable_workbench_card" /> agrega un banco de trabajo portátil al traje cuántico. Para abrirlo,
+La <ItemLink id="advanced_ae:portable_workbench_card" /> agrega un banco de trabajo de celdas portátil al traje cuántico. Para abrirlo,
 debes presionar la tecla de acceso rápido configurada. Funciona de la misma manera que la forma de bloque.
 
 <br/>
@@ -189,7 +189,7 @@ debes presionar la tecla de acceso rápido configurada. Funciona de la misma man
 <ItemImage id="advanced_ae:pick_craft_card" scale="2"></ItemImage>
 
 La <ItemLink id="advanced_ae:pick_craft_card" /> agrega una nueva función de tecla de acceso rápido a la armadura. Al presionarla, intentará
-fabricar el bloque que el jugador está apuntando actualmente. Esta función requiere un enlace a la cuadrícula y un patrón
+fabricar el bloque que el jugador está apuntando actualmente. Esta función requiere un enlace a la red y un patrón
 que coincida con el objetivo. Aparecerá una ventana emergente que requerirá la cantidad deseada y el proceso sigue exactamente igual que una
 solicitud de fabricación automática normal.
 
