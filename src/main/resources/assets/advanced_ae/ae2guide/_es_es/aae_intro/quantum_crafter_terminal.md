@@ -35,7 +35,7 @@
 [//]: # ()
 [//]: # (La <ItemLink id="advanced_ae:quantum_crafter_terminal"/> permite al jugador gestionar toda su red de <ItemLink id="advanced_ae:quantum_crafter"/>)
 
-[//]: # (desde un solo lugar. ¡La versión inalámbrica es útil para cambiar la configuración sobre la marcha, solo conéctela a tu red insertándola en )
+[//]: # (desde un solo lugar. ¡La versión inalámbrica es útil para cambiar la configuración sobre la marcha, solo conéctala a tu red insertándola en )
 
 [//]: # (tu punto de acceso inalámbrico y ya estás listo!)
 

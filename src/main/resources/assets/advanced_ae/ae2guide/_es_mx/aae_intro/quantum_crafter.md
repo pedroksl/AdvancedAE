@@ -15,7 +15,7 @@ item_ids:
 
 El <ItemLink id="advanced_ae:quantum_crafter" /> es un auto-fabricador potente y configurable. Con todo el inventario de los sistemas AE a su
 alcance, fabricar sin parar se convierte en una tarea trivial. Es capaz de ejecutar trabajos de fabricación a un ritmo muy rápido mientras se
-asegura de que nunca te quedes sin recursos cruciales. También es capaz de ejecutar artesanías de sustitución de fluidos, así como
+asegura de que nunca te quedes sin recursos cruciales. También es capaz de ejecutar fabricaciones con sustitución de fluidos, así como
 fabricaciones recursivas, que tienen una entrada como salida.
 
 ## Uso del fabricador

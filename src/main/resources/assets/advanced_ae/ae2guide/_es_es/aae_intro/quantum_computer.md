@@ -86,7 +86,7 @@ sin beneficios adicionales;
 - Exactamente un <ItemLink id="advanced_ae:quantum_core" />;
 - Como máximo un <ItemLink id="advanced_ae:data_entangler" />;
 - Como máximo un <ItemLink id="advanced_ae:quantum_multi_threader" />;
-- Todas las bloques en la capa exterior deben ser de <ItemLink id="advanced_ae:quantum_structure" />;
+- Todos los bloques en la capa exterior deben ser de <ItemLink id="advanced_ae:quantum_structure" />;
 - Ningún bloque en el interior puede ser de <ItemLink id="advanced_ae:quantum_structure" />.
 
 ## Configs del servidor
@@ -99,4 +99,4 @@ Varios valores se pueden ajustar mediante configs del servidor. Tales como:
 - Cantidad máxima de entrelazadores de datos;
 - Valor de multiplicación de almacenamiento del entrelazador de datos;
 
-Los límites para su instancia se pueden verificar utilizando las descripciones del objeto.
+Los límites para tu instancia se pueden verificar utilizando las descripciones del objeto.
